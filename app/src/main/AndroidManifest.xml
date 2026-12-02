@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Custom permission that protects the exported SecondActivity. -->
+    <permission
+        android:name="com.example.intentsapp.MSE412"
+        android:description="@string/mse412_permission_description"
+        android:label="@string/mse412_permission_label"
+        android:protectionLevel="dangerous" />
+
+    <uses-permission android:name="com.example.intentsapp.MSE412" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -33,6 +41,7 @@
             android:name=".SecondActivity"
             android:exported="true"
             android:label="Second Activity"
+            android:permission="com.example.intentsapp.MSE412"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.IntentsApp">
             <intent-filter>

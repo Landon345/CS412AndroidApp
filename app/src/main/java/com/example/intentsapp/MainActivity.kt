@@ -6,9 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,8 +46,29 @@ class MainActivity : ComponentActivity() {
 
     private val broadcastReceiver = MyBroadcastReceiver()
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // One launcher for every runtime permission: Android allows only one
+    // permission request at a time, so POST_NOTIFICATIONS and MSE412 go together.
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    // The SecondActivity intent waiting for the MSE412 request below to finish.
+    private var pendingSecondActivityIntent: Intent? = null
+
+    // Used when a button asks for MSE412 again after it was denied.
+    private val mse412Launcher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val intent = pendingSecondActivityIntent
+            pendingSecondActivityIntent = null
+            when {
+                granted -> intent?.let { startActivity(it) }
+                // No rationale after a denial means "don't ask again": the system
+                // won't show the dialog any more, so send the user to Settings.
+                !shouldShowRequestPermissionRationale(PERMISSION_MSE412) -> openAppSettings()
+                else -> Toast.makeText(
+                    this, R.string.mse412_permission_denied, Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -63,8 +88,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // Request the custom MSE412 permission (and notifications on API 33+)
+        // before the user can start SecondActivity.
+        val permissions = buildList {
+            if (!hasMse412Permission()) add(PERMISSION_MSE412)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (permissions.isNotEmpty()) {
+            permissionLauncher.launch(permissions.toTypedArray())
         }
 
         setContent {
@@ -74,14 +107,13 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(innerPadding),
                         gradeText = gradeText,
                         onStartExplicitly = {
-                            val intent = Intent(this, SecondActivity::class.java)
-                            startActivity(intent)
+                            startSecondActivity(Intent(this, SecondActivity::class.java))
                         },
                         onStartImplicitly = {
                             val intent = Intent("com.example.intentsapp.ACTION_CHALLENGES").apply {
                                 addCategory(Intent.CATEGORY_DEFAULT)
                             }
-                            startActivity(intent)
+                            startSecondActivity(intent)
                         },
                         onStartService = {
                             val intent = Intent(this, MyService::class.java)
@@ -107,6 +139,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun hasMse412Permission(): Boolean =
+        ContextCompat.checkSelfPermission(this, PERMISSION_MSE412) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Starts SecondActivity if MSE412 is granted. Otherwise asks for it again and
+     * opens SecondActivity once granted, or opens Settings if it is permanently denied.
+     */
+    private fun startSecondActivity(intent: Intent) {
+        if (hasMse412Permission()) {
+            startActivity(intent)
+        } else {
+            pendingSecondActivityIntent = intent
+            mse412Launcher.launch(PERMISSION_MSE412)
+        }
+    }
+
+    /** Opens this app's page in system Settings, where the user can grant MSE412. */
+    private fun openAppSettings() {
+        Toast.makeText(this, R.string.mse412_open_settings, Toast.LENGTH_LONG).show()
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        startActivity(intent)
+    }
+
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(ACTION_MY_BROADCAST)
@@ -128,6 +187,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_MY_BROADCAST = "com.example.MY_ACTION"
+        const val PERMISSION_MSE412 = "com.example.intentsapp.MSE412"
     }
 }
 

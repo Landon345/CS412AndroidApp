@@ -31,6 +31,7 @@ class MainToSecondActivityTest {
 
     @Before
     fun setUp() {
+        device.executeShellCommand("pm grant $appPackage ${MainActivity.PERMISSION_MSE412}")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             device.executeShellCommand("pm grant $appPackage android.permission.POST_NOTIFICATIONS")
         }

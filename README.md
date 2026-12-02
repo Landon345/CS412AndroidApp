@@ -86,6 +86,43 @@ dynamically registered `BroadcastReceiver`:
   `onStart()`/unregistered in `onStop()` (not declared in the manifest),
   shows a Toast: *"Broadcast received!"*.
 
+### Custom Permission (MSE412)
+
+`SecondActivity` (the challenges list) is exported and protected by a custom
+permission, `com.example.intentsapp.MSE412`, with protection level
+`dangerous`:
+
+```xml
+<permission
+    android:name="com.example.intentsapp.MSE412"
+    android:label="@string/mse412_permission_label"
+    android:description="@string/mse412_permission_description"
+    android:protectionLevel="dangerous" />
+
+<uses-permission android:name="com.example.intentsapp.MSE412" />
+
+<activity
+    android:name=".SecondActivity"
+    android:exported="true"
+    android:permission="com.example.intentsapp.MSE412"> ... </activity>
+```
+
+Because the permission is `dangerous`, it must be granted at runtime.
+`MainActivity.onCreate()` requests it (together with `POST_NOTIFICATIONS` on
+API 33+, since Android allows only one permission request at a time). Both
+"Start Activity" buttons check the permission first. If it was denied, they
+ask again and open `SecondActivity` once it is granted. If it is permanently
+denied (Android 11+ stops showing the dialog after two denials), they open the
+app's page in Settings instead, where it can be allowed under
+**Permissions → Additional permissions → MSE412 challenges**.
+
+To reset it from the command line:
+
+```bash
+adb shell pm grant  com.example.intentsapp com.example.intentsapp.MSE412
+adb shell pm revoke com.example.intentsapp com.example.intentsapp.MSE412
+```
+
 ## Project Structure
 
 ```
